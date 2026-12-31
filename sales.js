@@ -71,7 +71,7 @@ const AVIS = [
     try {
       const res = await fetch(`${PCW_SUPABASE.url.replace(/\/$/, "")}/functions/v1/sales-lead`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", apikey: PCW_SUPABASE.anonKey },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
