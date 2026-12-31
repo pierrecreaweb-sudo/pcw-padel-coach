@@ -6,9 +6,8 @@ function cropStyle(c) {
   return ` style="--fx:${n(c.x, 0, 100, 50)}%;--fy:${n(c.y, 0, 100, 50)}%;--fz:${n(c.z, 1, 3, 1)}"`;
 }
 
-// Les demandes du formulaire sont envoyées par email via Web3Forms (gratuit, sans serveur).
-// Clé d'accès : à créer sur https://web3forms.com avec l'adresse qui doit recevoir les demandes.
-const WEB3FORMS_KEY = "4273a7e4-66ef-4071-9618-dbbcfd80f02b";
+// Les demandes du formulaire vont à la fonction Supabase « sales-lead » : elle les enregistre,
+// envoie un email en français à l'équipe PCW et une confirmation au visiteur.
 
 // Base Supabase de PCW Padel Coach : se règle dans pcw-config.js.
 // Les avis que les coachs écrivent depuis leur espace, une fois validés, s'affichent automatiquement.
@@ -56,46 +55,33 @@ const AVIS = [
     if (!f.consentement.checked) return showError("Merci de cocher la case d'accord pour qu'on puisse vous recontacter.", f.consentement);
     if (f.botcheck.value) return; // robot
 
-    if (!WEB3FORMS_KEY) return showError("Le formulaire n'est pas encore relié. Réessayez un peu plus tard.");
+    if (!PCW_SUPABASE.url) return showError("Le formulaire n'est pas encore relié. Réessayez un peu plus tard.");
 
     const v = (n) => f[n].value.trim();
     const habitudes = [...form.querySelectorAll('input[name="reservation_actuelle"]:checked')].map((i) => i.value).join(", ");
     const payload = {
-      access_key: WEB3FORMS_KEY,
-      subject: `PCW Padel Coach : demande de ${v("prenom")} ${v("nom")} (${v("ville")})`,
-      from_name: "Page de vente PCW Padel Coach",
-      replyto: v("email"),
-      "Prénom": v("prenom"),
-      "Nom": v("nom"),
-      "Email": v("email"),
-      "Téléphone": v("telephone"),
-      "Ville": v("ville"),
-      "Club(s)": v("clubs") || "—",
-      "Statut": v("statut") || "—",
-      "Séances par semaine": v("seances_semaine") || "—",
-      "Réservations aujourd'hui": habitudes || "—",
-      "Site actuel": v("site_actuel") || "—",
-      "Instagram": v("instagram") || "—",
-      "Priorité": v("message") || "—",
-      "Rappel": v("rappel"),
-      botcheck: "",
+      prenom: v("prenom"), nom: v("nom"), email: v("email"), telephone: v("telephone"), ville: v("ville"),
+      clubs: v("clubs"), statut: v("statut"), seances_semaine: v("seances_semaine"),
+      reservation_actuelle: habitudes, site_actuel: v("site_actuel"), instagram: v("instagram"),
+      message: v("message"), rappel: v("rappel"), botcheck: f.botcheck.value,
     };
 
     submit.disabled = true;
     submit.textContent = "Envoi…";
     try {
-      const res = await fetch("https://api.web3forms.com/submit", {
+      const res = await fetch(`${PCW_SUPABASE.url.replace(/\/$/, "")}/functions/v1/sales-lead`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        headers: { "Content-Type": "application/json", apikey: PCW_SUPABASE.anonKey },
         body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || data.success === false) throw new Error(data.message || "send");
+      if (res.status === 429) throw new Error("Trop de demandes envoyées. Réessayez dans une heure ou appelez-nous.");
+      if (!res.ok || data.ok === false) throw new Error(data.message || "send");
       form.hidden = true;
       sent.hidden = false;
       sent.focus();
-    } catch {
-      showError("L'envoi n'a pas fonctionné. Vérifiez votre connexion et réessayez.");
+    } catch (err) {
+      showError(/^Trop de demandes/.test(err && err.message) ? err.message : "L'envoi n'a pas fonctionné. Vérifiez votre connexion et réessayez.");
     } finally {
       submit.disabled = false;
       submit.textContent = "Envoyer ma demande";
